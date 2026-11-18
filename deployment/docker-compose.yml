@@ -1,20 +1,20 @@
-name: Sahabino"
+name: sahabino
 services:
   postgres:
     image: docker-mirror.liara.ir/library/postgres:15-alpine
     container_name: sahabino_postgres
     restart: always
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-sahabino_db}
+      POSTGRES_USER: ${POSTGRES_USER:-sahabino_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sahabino_secret_2026}
     ports:
       - "${DB_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sahabino_user} -d ${POSTGRES_DB:-sahabino_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -24,14 +24,14 @@ services:
     container_name: sahabino_postgres_test
     restart: "no"
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}_test
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-sahabino_db}_test
+      POSTGRES_USER: ${POSTGRES_USER:-sahabino_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sahabino_secret_2026}
     volumes:
       - pgdata_test:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}_test"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sahabino_user} -d ${POSTGRES_DB:-sahabino_db}_test"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -46,9 +46,9 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=${POSTGRES_PORT:-5432}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-sahabino_db}
+      - POSTGRES_USER=${POSTGRES_USER:-sahabino_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-sahabino_secret_2026}
       - CRAWL_INTERVAL_HOURS=${CRAWL_INTERVAL_HOURS:-1}
     depends_on:
       postgres:
@@ -65,9 +65,9 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=${POSTGRES_PORT:-5432}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-sahabino_db}
+      - POSTGRES_USER=${POSTGRES_USER:-sahabino_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-sahabino_secret_2026}
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,8 +82,8 @@ services:
       MB_DB_TYPE: postgres
       MB_DB_DBNAME: metabase_db
       MB_DB_PORT: 5432
-      MB_DB_USER: ${POSTGRES_USER}
-      MB_DB_PASS: ${POSTGRES_PASSWORD}
+      MB_DB_USER: ${POSTGRES_USER:-sahabino_user}
+      MB_DB_PASS: ${POSTGRES_PASSWORD:-sahabino_secret_2026}
       MB_DB_HOST: postgres
     depends_on:
       postgres:
