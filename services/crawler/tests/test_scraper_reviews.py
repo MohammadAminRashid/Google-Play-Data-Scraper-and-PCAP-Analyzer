@@ -3,7 +3,7 @@ from google_play_scraper import Sort
 from google_play_scraper.exceptions import NotFoundError
 from scraper import PlayStoreScraper
 
-from tests.builders import FakeToken, raw_review
+from tests.builders import FakeToken, StubPlayStore, raw_review, stub_scraper
 
 
 def test_paginates_and_respects_count_limit(monkeypatch):
@@ -68,24 +68,24 @@ def test_deduplicates_reviews_and_drops_missing_ids(monkeypatch):
     assert [row["review_id"] for row in rows] == ["r1", "r2"]
 
 
-def test_falls_back_across_locales_until_target_is_met(monkeypatch):
+def test_uses_same_fixed_locale_as_app_metrics(monkeypatch):
     monkeypatch.setattr("scraper.time.sleep", lambda _: None)
-    visited = []
+    store = StubPlayStore(app_payload={"minInstalls": 1000, "score": 4.5}, review_count=1)
+    scraper = stub_scraper(store)
 
-    def fake_fetch(package_name, **kwargs):
-        loc = (kwargs["lang"], kwargs["country"])
-        visited.append(loc)
-        if loc == ("fa", "ir"):
-            return [raw_review("fa-1"), raw_review("fa-2")], None
-        if loc == ("en", "us"):
-            return [raw_review("en-1"), raw_review("en-2")], None
-        return [], None
+    scraper.get_app_metrics("com.shatelland.namava.mobile")
+    scraper.get_latest_reviews("com.shatelland.namava.mobile", count=5)
+    scraper.get_app_metrics("org.telegram.messenger")
+    scraper.get_latest_reviews("org.telegram.messenger", count=5)
 
-    scraper = PlayStoreScraper(fetch_reviews_page=fake_fetch)
-    rows = scraper.get_latest_reviews("com.sample.app", count=3)
-
-    assert [row["review_id"] for row in rows] == ["fa-1", "fa-2", "en-1"]
-    assert visited == [("fa", "ir"), ("en", "us")]
+    assert store.detail_calls == [
+        {"lang": "fa", "country": "ir"},
+        {"lang": "en", "country": "us"},
+    ]
+    assert [(c["lang"], c["country"]) for c in store.review_calls] == [
+        ("fa", "ir"),
+        ("en", "us"),
+    ]
 
 
 def test_returns_empty_for_zero_count_or_missing_app(monkeypatch):
@@ -126,15 +126,13 @@ def test_stops_when_token_inner_value_is_empty(monkeypatch):
 
     def fake_fetch(package_name, **kwargs):
         state["calls"] += 1
-        if kwargs["lang"] == "fa":
-            return [raw_review("r1")], FakeToken(None)
-        return [], FakeToken("")
+        return [raw_review("r1")], FakeToken(None)
 
     scraper = PlayStoreScraper(fetch_reviews_page=fake_fetch)
     rows = scraper.get_latest_reviews("com.sample.app", count=10)
 
     assert [row["review_id"] for row in rows] == ["r1"]
-    assert state["calls"] == 5
+    assert state["calls"] == 1
 
 
 def test_stops_when_same_token_repeats(monkeypatch):
@@ -148,5 +146,5 @@ def test_stops_when_same_token_repeats(monkeypatch):
     scraper = PlayStoreScraper(fetch_reviews_page=looping_fetch)
     rows = scraper.get_latest_reviews("com.sample.app", count=50)
 
-    assert state["calls"] == 10
-    assert len(rows) == 10
+    assert state["calls"] == 2
+    assert len(rows) == 2

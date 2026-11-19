@@ -73,7 +73,7 @@ def test_scraper_fetches_and_parses_app_metrics():
     store_double = StubPlayStore(app_payload=payload)
     scraper = stub_scraper(store_double)
 
-    metrics = scraper.get_app_metrics("com.aparat")
+    metrics = scraper.get_app_metrics("com.netflix.mediaclient")
 
     assert metrics is not None
     assert metrics.min_installs == 500000
@@ -83,6 +83,16 @@ def test_scraper_fetches_and_parses_app_metrics():
     assert store_double.detail_calls == [{"lang": "en", "country": "us"}]
 
 
+def test_scraper_uses_iran_locale_for_iranian_app():
+    store_double = StubPlayStore(app_payload={"minInstalls": 1000, "score": 4.5})
+    scraper = stub_scraper(store_double)
+
+    metrics = scraper.get_app_metrics("com.shatelland.namava.mobile")
+
+    assert metrics is not None
+    assert store_double.detail_calls == [{"lang": "fa", "country": "ir"}]
+
+
 def test_scraper_returns_none_when_app_is_not_found():
     store_double = StubPlayStore(not_found=True)
     scraper = stub_scraper(store_double)
@@ -90,7 +100,4 @@ def test_scraper_returns_none_when_app_is_not_found():
     metrics = scraper.get_app_metrics("com.unknown.app")
 
     assert metrics is None
-    assert store_double.detail_calls == [
-        {"lang": "en", "country": "us"},
-        {"lang": "fa", "country": "ir"},
-    ]
+    assert store_double.detail_calls == [{"lang": "en", "country": "us"}]
