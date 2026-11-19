@@ -1,9 +1,11 @@
 from dataclasses import replace
+from datetime import UTC
 from decimal import Decimal
 
 from models import AppMetrics, Review
 
 from tests.queries import (
+    COUNT_REVIEWS_FOR_APP,
     INSERT_ACTIVE_AND_INACTIVE_APPLICATIONS,
     SELECT_APP_METRICS_ROW,
     SELECT_REVIEW_CONTENTS,
@@ -13,7 +15,6 @@ from utils.db.connection import get_db_cursor
 
 
 def metrics_model() -> AppMetrics:
-    """Build one AppMetrics model carrying the values the store round-trip asserts on."""
     return AppMetrics(
         min_installs=1000000,
         real_installs=950000,
@@ -27,13 +28,12 @@ def metrics_model() -> AppMetrics:
     )
 
 
-def review_model(review_id: str, content: str) -> Review:
-    """Build one Review model carrying the values the store round-trip asserts on."""
+def review_model(review_id: str, content: str, thumbs_up_count: int = 0) -> Review:
     return Review(
         review_id=review_id,
         user_name="Reviewer",
         score=5,
-        thumbs_up_count=0,
+        thumbs_up_count=thumbs_up_count,
         content=content,
         review_at="2026-11-14T09:00:00+00:00",
         scraped_at="2026-11-14T10:00:00+00:00",
@@ -74,3 +74,45 @@ def test_rerunning_the_same_review_updates_instead_of_duplicating(clean_database
         cursor.execute(SELECT_REVIEW_CONTENTS, (app_id,))
         rows = cursor.fetchall()
     assert rows == [("r1", "updated"), ("r2", "second")]
+
+
+def test_upsert_reviews_ignores_empty_list(clean_database, seed_application):
+    app_id = seed_application("Telegram", "org.telegram.messenger")
+
+    upsert_reviews(app_id, [])
+
+    with get_db_cursor() as cursor:
+        cursor.execute(COUNT_REVIEWS_FOR_APP, (app_id,))
+        total = cursor.fetchone()[0]
+    assert total == 0
+
+
+def test_upsert_reviews_deduplicates_within_same_batch(clean_database, seed_application):
+    app_id = seed_application("Telegram", "org.telegram.messenger")
+    batch = [
+        review_model("r-dup", "old text").to_record(),
+        review_model("r-dup", "latest text").to_record(),
+    ]
+
+    upsert_reviews(app_id, batch)
+
+    with get_db_cursor() as cursor:
+        cursor.execute(SELECT_REVIEW_CONTENTS, (app_id,))
+        rows = cursor.fetchall()
+    assert rows == [("r-dup", "latest text")]
+
+
+def test_upsert_reviews_stores_all_six_fields(clean_database, seed_application):
+    app_id = seed_application("Telegram", "org.telegram.messenger")
+    sample = review_model("r-full", "very useful", thumbs_up_count=12)
+
+    upsert_reviews(app_id, [sample.to_record()])
+
+    with get_db_cursor() as cursor:
+        cursor.execute(
+            "SELECT review_id, user_name, score, thumbs_up_count, content, review_at FROM reviews WHERE app_id = %s;",
+            (app_id,),
+        )
+        row = cursor.fetchone()
+    assert row[:5] == ("r-full", "Reviewer", 5, 12, "very useful")
+    assert row[5].astimezone(UTC).isoformat() == "2026-11-14T09:00:00+00:00"
