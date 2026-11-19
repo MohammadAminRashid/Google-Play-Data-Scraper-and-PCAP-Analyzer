@@ -64,7 +64,7 @@ VALUES
   ('WhatsApp', 'com.whatsapp', 'Messaging', TRUE),
   ('Myirancell', 'com.myirancell', 'Operator', TRUE),
   ('Mymci', 'ir.mci.ecareapp', 'Operator', TRUE),
-  ('TMobile', 'com.tmobile.pr.mytmobile', 'Operator', TRUE),
+  ('Airtel', 'com.myairtelapp', 'Operator', TRUE),
   ('Namava', 'com.shatelland.namava.mobile', 'Video Streaming', TRUE),
   ('Lenz', 'com.likotv', 'Video Streaming', TRUE),
   ('Netflix', 'com.netflix.mediaclient', 'Video Streaming', TRUE),
