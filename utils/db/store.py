@@ -15,16 +15,16 @@ from utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+UPSERT_BATCH_SIZE = 200
+
 
 def fetch_active_apps() -> list[Application]:
-    """Every active application in id order — the app list both services crawl and analyze from."""
     with get_db_cursor() as cursor:
         cursor.execute(SELECT_ACTIVE_APPLICATIONS)
         return [Application(id=row[0], title=row[1], package_name=row[2]) for row in cursor.fetchall()]
 
 
 def insert_app_metrics(app_id: int, metrics: dict[str, Any]) -> None:
-    """Store one application's Play Store metrics row."""
     record = (
         app_id,
         metrics.get("min_installs"),
@@ -42,8 +42,16 @@ def insert_app_metrics(app_id: int, metrics: dict[str, Any]) -> None:
 
 
 def upsert_reviews(app_id: int, reviews: list[dict[str, Any]]) -> None:
-    """Insert one application's review rows, updating the rows whose review_id already exists."""
     if not reviews:
+        return
+
+    unique_reviews: dict[str, dict[str, Any]] = {}
+    for review in reviews:
+        rev_id = review.get("review_id")
+        if rev_id:
+            unique_reviews[str(rev_id)] = review
+
+    if not unique_reviews:
         return
 
     records = [
@@ -57,14 +65,14 @@ def upsert_reviews(app_id: int, reviews: list[dict[str, Any]]) -> None:
             review.get("review_at"),
             review.get("scraped_at"),
         )
-        for review in reviews
+        for review in unique_reviews.values()
     ]
+    batch_size = min(UPSERT_BATCH_SIZE, len(records))
     with get_db_cursor() as cursor:
-        execute_values(cursor, UPSERT_REVIEWS, records, page_size=len(records))
+        execute_values(cursor, UPSERT_REVIEWS, records, page_size=batch_size)
 
 
 def find_network_metrics_by_hash(pcap_hash: str) -> int | None:
-    """The id of the stored network_metrics row for one capture content hash, or None when not analyzed yet."""
     with get_db_cursor() as cursor:
         cursor.execute(SELECT_NETWORK_METRICS_BY_PCAP_HASH, (pcap_hash,))
         row = cursor.fetchone()
@@ -72,7 +80,6 @@ def find_network_metrics_by_hash(pcap_hash: str) -> int | None:
 
 
 def insert_network_metrics(app_id: int, metrics: dict[str, Any]) -> None:
-    """Store one capture's aggregate network metrics row."""
     record = (
         app_id,
         metrics["scenario"],

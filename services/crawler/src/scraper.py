@@ -33,12 +33,12 @@ from utils.logging_setup import get_logger
 logger = get_logger(__name__)
 
 
-def _has_next_page(token: Any) -> bool:
+def _token_key(token: Any) -> str | None:
     if token is None:
-        return False
+        return None
     if hasattr(token, "token"):
-        return bool(token.token)
-    return True
+        return str(token.token) if token.token else None
+    return str(token) if token else None
 
 
 class PlayStoreScraper:
@@ -154,6 +154,7 @@ class PlayStoreScraper:
                 break
 
             token = None
+            seen_tokens: set[str] = set()
             locale_added = 0
 
             while len(collected) < count:
@@ -176,9 +177,11 @@ class PlayStoreScraper:
                     if len(collected) >= count:
                         break
 
-                if not _has_next_page(next_token) or page_added == 0:
+                next_key = _token_key(next_token)
+                if not next_key or next_key in seen_tokens or page_added == 0:
                     break
 
+                seen_tokens.add(next_key)
                 token = next_token
                 self._polite_pause()
 
