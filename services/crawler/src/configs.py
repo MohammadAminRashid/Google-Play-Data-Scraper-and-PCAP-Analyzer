@@ -23,15 +23,24 @@ LANG_CODE = "en"
 PROXY_COUNTRY_CODE = "ir"
 PROXY_LANG_CODE = "fa"
 
-REVIEW_LOCALES: list[tuple[str, str]] = [
-    ("fa", "ir"),
-    ("en", "us"),
-    ("pt", "br"),
-    ("hi", "in"),
-    ("en", "gb"),
-]
+DEFAULT_LOCALE: tuple[str, str] = (LANG_CODE, COUNTRY_CODE)
+
+APP_LOCALES: dict[str, tuple[str, str]] = {
+    "com.myirancell": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "ir.mci.ecareapp": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "com.shatelland.namava.mobile": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "com.likotv": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "com.plus9.fandogh": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "com.BrainLadder.AmirzaGP": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "com.plus9.samavar": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "ir.android.baham": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+}
 
 FALLBACK_VERSION_LABEL: str = "Varies with device"
 RATE_LIMIT_MARKERS: tuple[str, ...] = ("429", "Too Many Requests")
 
 SCHEDULER_JOB_ID: str = "google_play_crawler_periodic_job"
+
+
+def get_app_locale(package_name: str) -> tuple[str, str]:
+    return APP_LOCALES.get(package_name, DEFAULT_LOCALE)

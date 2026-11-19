@@ -8,21 +8,17 @@ from configs import (
     AIMD_DECREASE_STEP,
     AIMD_INCREASE_FACTOR,
     BASE_BACKOFF,
-    COUNTRY_CODE,
     INITIAL_ADAPTIVE_DELAY,
-    LANG_CODE,
     MAX_ADAPTIVE_DELAY,
     MAX_BACKOFF,
     MAX_RETRIES,
     MIN_ADAPTIVE_DELAY,
     MIN_JITTER_SECONDS,
     POLITE_JITTER_RANGE,
-    PROXY_COUNTRY_CODE,
-    PROXY_LANG_CODE,
     RATE_LIMIT_MARKERS,
-    REVIEW_LOCALES,
     REVIEWS_BATCH_SIZE,
     TARGET_REVIEWS_COUNT,
+    get_app_locale,
 )
 from google_play_scraper import Sort, app, reviews
 from google_play_scraper.exceptions import NotFoundError
@@ -42,11 +38,7 @@ def _token_key(token: Any) -> str | None:
 
 
 class PlayStoreScraper:
-    def __init__(
-        self,
-        fetch_app_details: Callable[..., Any] = app,
-        fetch_reviews_page: Callable[..., Any] = reviews,
-    ) -> None:
+    def __init__(self, fetch_app_details: Callable[..., Any] = app, fetch_reviews_page: Callable[..., Any] = reviews) -> None:
         self.fetch_app_details = fetch_app_details
         self.fetch_reviews_page = fetch_reviews_page
 
@@ -85,7 +77,9 @@ class PlayStoreScraper:
     def _fetch_for_locale(self, package_name: str, lang: str, country: str) -> dict[str, Any] | None:
         for attempt in range(self.max_retries):
             try:
-                return self.fetch_app_details(package_name, lang=lang, country=country)
+                payload = self.fetch_app_details(package_name, lang=lang, country=country)
+                self._on_request_ok()
+                return payload
             except NotFoundError:
                 return None
             except Exception as err:
@@ -98,17 +92,13 @@ class PlayStoreScraper:
         return None
 
     def get_app_metrics(self, package_name: str) -> AppMetrics | None:
-        locales = [
-            (LANG_CODE, COUNTRY_CODE),
-            (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
-        ]
-        for lang, country in locales:
-            payload = self._fetch_for_locale(package_name, lang, country)
-            if payload:
-                now_str = datetime.now(UTC).isoformat()
-                return AppMetrics.from_scraped_payload(payload, now_str)
+        lang, country = get_app_locale(package_name)
+        payload = self._fetch_for_locale(package_name, lang, country)
+        if payload:
+            now_str = datetime.now(UTC).isoformat()
+            return AppMetrics.from_scraped_payload(payload, now_str)
 
-        logger.warning("App details not found for %s", package_name)
+        logger.warning("App details not found for %s (%s-%s)", package_name, lang, country)
         return None
 
     def _fetch_reviews_batch(
@@ -146,46 +136,37 @@ class PlayStoreScraper:
         if count <= 0:
             return []
 
+        lang, country = get_app_locale(package_name)
         collected: dict[str, dict[str, Any]] = {}
         now_str = datetime.now(UTC).isoformat()
+        token = None
+        seen_tokens: set[str] = set()
 
-        for lang, country in REVIEW_LOCALES:
-            if len(collected) >= count:
+        while len(collected) < count:
+            remaining = count - len(collected)
+            batch_size = min(REVIEWS_BATCH_SIZE, remaining)
+            raw_batch, next_token = self._fetch_reviews_batch(
+                package_name, lang, country, batch_size, token
+            )
+            if not raw_batch:
                 break
 
-            token = None
-            seen_tokens: set[str] = set()
-            locale_added = 0
-
-            while len(collected) < count:
-                remaining = count - len(collected)
-                batch_size = min(REVIEWS_BATCH_SIZE, remaining)
-                raw_batch, next_token = self._fetch_reviews_batch(
-                    package_name, lang, country, batch_size, token
-                )
-                if not raw_batch:
+            page_added = 0
+            for item in raw_batch:
+                review_obj = Review.from_scraped_payload(item, now_str)
+                if review_obj is None or review_obj.review_id in collected:
+                    continue
+                collected[review_obj.review_id] = review_obj.to_record()
+                page_added += 1
+                if len(collected) >= count:
                     break
 
-                page_added = 0
-                for item in raw_batch:
-                    review_obj = Review.from_scraped_payload(item, now_str)
-                    if review_obj is None or review_obj.review_id in collected:
-                        continue
-                    collected[review_obj.review_id] = review_obj.to_record()
-                    page_added += 1
-                    locale_added += 1
-                    if len(collected) >= count:
-                        break
+            next_key = _token_key(next_token)
+            if len(collected) >= count or not next_key or next_key in seen_tokens or page_added == 0:
+                break
 
-                next_key = _token_key(next_token)
-                if not next_key or next_key in seen_tokens or page_added == 0:
-                    break
-
-                seen_tokens.add(next_key)
-                token = next_token
-                self._polite_pause()
-
-            if locale_added > 0 and len(collected) < count:
-                self._polite_pause()
+            seen_tokens.add(next_key)
+            token = next_token
+            self._polite_pause()
 
         return list(collected.values())
