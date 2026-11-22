@@ -34,6 +34,8 @@ APP_LOCALES: dict[str, tuple[str, str]] = {
     "com.BrainLadder.AmirzaGP": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
     "com.plus9.samavar": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
     "ir.android.baham": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "ir.nasim": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
+    "ir.eitaa.messenger": (PROXY_LANG_CODE, PROXY_COUNTRY_CODE),
 }
 
 FALLBACK_VERSION_LABEL: str = "Varies with device"
