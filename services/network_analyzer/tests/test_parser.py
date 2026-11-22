@@ -4,7 +4,7 @@ from pathlib import Path
 import dpkt
 import pytest
 from pcap.errors import PcapParseError
-from pcap.parser import PcapParser
+from pcap.parser import DatalinkType, PcapParser
 
 from tests.builders import (
     CLIENT_IP,
@@ -60,7 +60,6 @@ def test_parses_tcp_handshake_retransmissions_zero_window_and_rst(tmp_path: Path
     packets = handshake_packets()
     packets.extend(
         [
-            # Retransmission of the 100-byte payload at seq 101
             (
                 1.15,
                 tcp_packet(
@@ -74,7 +73,6 @@ def test_parses_tcp_handshake_retransmissions_zero_window_and_rst(tmp_path: Path
                     payload=b"x" * 100,
                 ),
             ),
-            # Zero-window advertisement from client
             (
                 1.20,
                 tcp_packet(
@@ -88,7 +86,6 @@ def test_parses_tcp_handshake_retransmissions_zero_window_and_rst(tmp_path: Path
                     window_size=0,
                 ),
             ),
-            # TCP RST drop (its win=0 must not inflate zero-window count)
             (
                 1.25,
                 tcp_packet(
@@ -194,7 +191,7 @@ def test_parses_raw_ip_captures_such_as_android_pcapdroid_vpn(tmp_path: Path):
             acknowledgment_number=11,
         ),
     )
-    write_pcap(pcap_path, [syn, syn_ack], linktype=dpkt.pcap.DLT_RAW)
+    write_pcap(pcap_path, [syn, syn_ack], linktype=DatalinkType.RAW_IP)
 
     parsed = PcapParser().parse(pcap_path)
 
