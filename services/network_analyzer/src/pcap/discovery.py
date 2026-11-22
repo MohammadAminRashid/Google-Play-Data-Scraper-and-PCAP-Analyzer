@@ -4,9 +4,11 @@ from pathlib import Path
 from configs import HASH_READ_CHUNK_BYTES
 from pcap.models import DiscoveredPcap
 
+SUPPORTED_CAPTURE_EXTENSIONS: tuple[str, ...] = (".pcap", ".pcapng")
+
 
 def discover_pcap_files(root: Path) -> list[DiscoveredPcap]:
-    """Walk root/<app>/<scenario>/*.pcap and fingerprint every capture found."""
+    """Walk root/<app>/<scenario>/*.pcap[ng] and fingerprint every capture found."""
     discovered: list[DiscoveredPcap] = []
     for app_directory in _list_subdirectories(root):
         for scenario_directory in _list_subdirectories(app_directory):
@@ -37,5 +39,7 @@ def _list_subdirectories(path: Path) -> list[Path]:
 
 
 def _list_pcap_files(path: Path) -> list[Path]:
-    """One scenario directory's .pcap files, sorted so discovery order is deterministic."""
-    return sorted(path.glob("*.pcap"))
+    """One scenario directory's .pcap and .pcapng files, sorted so discovery order is deterministic."""
+    return sorted(
+        p for p in path.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_CAPTURE_EXTENSIONS
+    )
